@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robin Mesh</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --fg:#1d2330; --muted:#667085; --line:#e3e6eb; --ok:#14804a; --bad:#c4321c; --warn:#b26b00; --accent:#2f5bd3; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1218; --card:#171b23; --fg:#e6e9ef; --muted:#9aa3b2; --line:#272d38; --ok:#3ccf7e; --bad:#ff6b57; --warn:#f2b43c; --accent:#7ea2ff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+  header { padding:16px; display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; border-bottom:1px solid var(--line); }
+  h1 { font-size:18px; margin:0; } h2 { font-size:15px; margin:20px 0 8px; }
+  main { padding:0 16px 32px; max-width:1300px; margin:0 auto; }
+  .muted { color:var(--muted); } .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(380px, 1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; min-width:0; }
+  .card h3 { margin:0 0 4px; font-size:15px; display:flex; justify-content:space-between; gap:8px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-weight:500; }
+  .scroll { overflow-x:auto; }
+  .tag { display:inline-block; padding:0 6px; border-radius:9px; border:1px solid var(--line); font-size:11px; margin-right:2px; }
+  .bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:4px; }
+  .bar > i { display:block; height:100%; background:var(--accent); }
+  @media (max-width: 480px) { .grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Robin Mesh</h1>
+  <span id="summary" class="muted">loading…</span>
+</header>
+<main>
+  <h2>Nodes online</h2>
+  <div id="nodes" class="grid"></div>
+  <h2>Recent routing decisions</h2>
+  <div class="card scroll"><table id="routing"><thead><tr><th>time</th><th>task</th><th>node</th><th>model</th><th>latency</th><th>result</th><th>why</th></tr></thead><tbody></tbody></table></div>
+  <h2>Node events</h2>
+  <div class="card scroll"><table id="events"><tbody></tbody></table></div>
+</main>
+<script>
+const key = new URLSearchParams(location.search).get('key');
+const api = (p) => fetch(p + (key ? (p.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(key) : '')).then((r) => r.json());
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const t = (ts) => new Date(ts * 1000).toLocaleTimeString();
+
+function nodeCard(n) {
+  const hw = n.hardware || {};
+  const gpu = (hw.gpus || []).map((g) => `${esc(g.name)} ${g.vram_total_gb}GB`).join(', ') || 'CPU only';
+  const l = n.load || {};
+  const health = n.health === 'ok' ? '<span class="ok">● healthy</span>' : `<span class="bad">● ${esc(n.health)}</span>`;
+  const busy = l.overloaded ? '<span class="bad">overloaded</span>' : `${l.active}/${l.max_concurrent} busy, ${l.waiting} queued`;
+  const models = (n.models || []).map((m) => {
+    const b = m.bench;
+    const tps = m.tokens_per_sec ? `${m.tokens_per_sec}` : `<span class="muted">~${m.tokens_per_sec_est}</span>`;
+    const json = b && b.json_ok_rate != null ? `${Math.round(b.json_ok_rate * 100)}%` : '<span class="muted">–</span>';
+    return `<tr><td>${esc(m.name)}${m.loaded ? ' <span class="ok" title="loaded in memory">●</span>' : ''}</td>
+      <td>${m.tags.map((x) => `<span class="tag">${esc(x)}</span>`).join('')}</td>
+      <td>T${m.tier}</td><td>${m.vram_gb}GB${m.fits_gpu ? '' : ' <span class="warn" title="does not fit in VRAM: runs on CPU">cpu</span>'}</td>
+      <td>${tps}</td><td>${json}</td></tr>`;
+  }).join('');
+  return `<div class="card">
+    <h3><span>${esc(n.node)}</span>${health}</h3>
+    <div class="muted">${esc(n.address)}:${n.port} · ${esc(hw.os)} · seen ${n.age_s}s ago via ${esc(n.via)}</div>
+    <div class="muted">${gpu} · RAM ${hw.ram_free_gb}/${hw.ram_gb}GB free · CPU ${hw.cpu_pct ?? '?'}%</div>
+    <div>Load: ${busy} · served ${n.served}, failed ${n.failed}</div>
+    <div class="bar"><i style="width:${Math.min(100, ((l.active + l.waiting) / Math.max(1, l.max_concurrent + l.max_queue)) * 100)}%"></i></div>
+    <div class="scroll"><table><thead><tr><th>model</th><th>tags</th><th>tier</th><th>VRAM</th><th>tok/s</th><th>JSON ok</th></tr></thead><tbody>${models || '<tr><td colspan="6" class="muted">no models</td></tr>'}</tbody></table></div>
+  </div>`;
+}
+
+async function refresh() {
+  try {
+    const [n, r, e] = await Promise.all([api('/api/nodes'), api('/api/routing?n=40'), api('/api/events')]);
+    const models = n.nodes.reduce((a, x) => a + (x.models || []).length, 0);
+    document.getElementById('summary').textContent = `${n.nodes.length} node(s) online · ${models} model(s) · updated ${new Date().toLocaleTimeString()}`;
+    document.getElementById('nodes').innerHTML = n.nodes.map(nodeCard).join('') || '<div class="card muted">No workers yet. Start one with the start-worker script.</div>';
+    document.querySelector('#routing tbody').innerHTML = r.rows.slice().reverse().map((x) => `<tr>
+      <td>${t(x.ts)}</td><td>${esc(x.task)}</td><td>${esc(x.node)}</td><td>${esc(x.model)}</td>
+      <td>${x.latency_ms != null ? x.latency_ms + ' ms' : ''}</td>
+      <td class="${x.ok ? 'ok' : 'bad'}">${x.ok ? 'ok' : esc(x.error || 'failed')}</td>
+      <td class="muted">${esc(x.reason || '')}</td></tr>`).join('') || '<tr><td class="muted">No decisions yet.</td></tr>';
+    document.querySelector('#events tbody').innerHTML = e.events.slice().reverse().map((x) => `<tr>
+      <td>${t(x.ts)}</td><td>${esc(x.node)}</td><td class="${x.event === 'left' ? 'bad' : x.event === 'health' ? 'warn' : 'ok'}">${esc(x.event)}</td><td class="muted">${esc(x.detail)}</td></tr>`).join('') || '<tr><td class="muted">No events yet.</td></tr>';
+  } catch (err) {
+    document.getElementById('summary').textContent = 'Registry not reachable: ' + err.message;
+  }
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

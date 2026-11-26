@@ -1,0 +1,12 @@
+{
+  "make_crafting_table": {
+    "name": "make_crafting_table",
+    "description": "get logs if needed, craft planks from them, then craft a crafting_table",
+    "file": "make_crafting_table.js",
+    "created": "2026-11-21T16:59:51.235Z",
+    "model": "llama3.2:3b",
+    "node": "local-fallback",
+    "runs": 1,
+    "successes": 1
+  }
+}

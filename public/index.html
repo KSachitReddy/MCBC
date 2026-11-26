@@ -1,0 +1,858 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robin Control</title>
+<style>
+  :root {
+    --bg: #0f1214; --panel: #171b1e; --panel-2: #1e2327; --line: #2a3035; --text: #e6e8ea; --muted: #8b949b;
+    --accent: #5fbf5a; --accent-ink: #0d1a0c; --warn: #e3b341; --danger: #e5534b; --info: #58a6ff; --think: #b083f0;
+    --heart: #e5534b; --food: #d8a24a; --radius: 10px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f3f4f2; --panel: #ffffff; --panel-2: #f6f7f5; --line: #dfe2dd; --text: #1d2125; --muted: #646d74; --accent: #2f8f2b; --accent-ink: #ffffff; --think: #7a4bc9; --info: #1f6feb; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  a { color: var(--info); }
+  code { font-family: var(--mono); font-size: .92em; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line); }
+
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .logo { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 17px; }
+  .logo .face { width: 26px; height: 26px; border-radius: 5px; background: #c98b5b; position: relative; box-shadow: inset 0 7px 0 #4a2f1d; }
+  .logo .face::before, .logo .face::after { content: ""; position: absolute; top: 12px; width: 5px; height: 4px; background: #fff; box-shadow: 2px 0 0 #3557a8; }
+  .logo .face::before { left: 4px; } .logo .face::after { right: 6px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .pill.online .dot, .pill.running .dot { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .pill.connecting .dot, .pill.reconnecting .dot, .pill.starting .dot, .pill.stopping .dot, .pill.installing .dot { background: var(--warn); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .3; } }
+  .pill.lowram { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+  .spacer { flex: 1; }
+
+  .btn { border: 1px solid var(--line); background: var(--panel-2); padding: 7px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+  .btn.danger { background: transparent; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
+  .btn.small { padding: 3px 9px; font-size: 12px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; padding: 16px 20px 40px; max-width: 1560px; margin: 0 auto; }
+  @media (max-width: 1020px) { main { grid-template-columns: 1fr; padding: 12px 16px 32px; } header { padding: 10px 16px; } }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+  .card-h { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); font-weight: 600; flex-wrap: wrap; }
+  .card-b { padding: 14px; }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 700px) { .two { grid-template-columns: 1fr; } }
+  .muted { color: var(--muted); }
+
+  /* Now doing */
+  .now-text { font-size: 18px; font-weight: 650; line-height: 1.3; word-break: break-word; }
+  .now-sub { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .why { margin-top: 10px; padding: 8px 10px; background: var(--panel-2); border-left: 3px solid var(--think); border-radius: 0 6px 6px 0; font-size: 13px; word-break: break-word; }
+  .why b { color: var(--think); font-weight: 600; }
+  .prog { height: 8px; border-radius: 4px; background: var(--line); margin-top: 10px; overflow: hidden; }
+  .prog > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width .5s; }
+  .prog.indet > i { width: 30% !important; animation: indet 1.4s infinite ease-in-out; }
+  @keyframes indet { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+  .plan { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+  .plan span { font-size: 11.5px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .plan span.done { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .plan span.next { color: var(--text); border-color: var(--warn); font-weight: 600; }
+
+  /* Map */
+  .mapwrap { position: relative; width: 100%; aspect-ratio: 1; background: #111; border-radius: 8px; overflow: hidden; }
+  #map { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--muted); margin-top: 8px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .map-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; text-align: center; padding: 20px; }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+  .stat .k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .stat .v { font-weight: 600; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--line); margin-top: 5px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 3px; transition: width .4s; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; max-height: 150px; overflow-y: auto; }
+  .chip { font-size: 11.5px; padding: 2px 7px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); }
+  .chip b { font-weight: 600; }
+  .offline-note { color: var(--muted); }
+
+  /* Log */
+  .filters { display: flex; gap: 3px; margin-left: auto; flex-wrap: wrap; }
+  .filters button { border: 1px solid transparent; background: none; padding: 2px 8px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 12px; }
+  .filters button.on { background: var(--panel-2); border-color: var(--line); color: var(--text); }
+  .logbox { height: 380px; overflow-y: auto; font: 12.5px/1.5 var(--mono); padding: 8px 14px; }
+  .ln { display: grid; grid-template-columns: 62px 58px 1fr; gap: 8px; padding: 2px 0; border-bottom: 1px dashed color-mix(in srgb, var(--line) 60%, transparent); }
+  .ln .tm { color: var(--muted); }
+  .ln .ty { font-weight: 600; }
+  .ln .tx { white-space: pre-wrap; word-break: break-word; }
+  @media (max-width: 520px) { .ln { grid-template-columns: 52px 1fr; } .ln .tm { display: none; } }
+  .ty-think { color: var(--think); } .ty-act { color: var(--info); } .ty-result { color: var(--accent); } .ty-learn { color: var(--accent); }
+  .ty-fail, .ty-error { color: var(--danger); } .ty-chat { color: var(--warn); } .ty-info, .ty-out, .ty-event { color: var(--muted); } .ty-cmd { color: var(--info); }
+  .compose { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .compose input { flex: 1; min-width: 150px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: var(--panel-2); padding: 6px 10px; cursor: pointer; color: var(--muted); font-size: 12.5px; }
+  .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+  /* Tabs & forms */
+  .tabs { display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .tabs button { border: 0; background: none; padding: 7px 13px; border-radius: 7px; cursor: pointer; color: var(--muted); font-weight: 500; white-space: nowrap; }
+  .tabs button.on { background: var(--panel-2); color: var(--text); }
+  .tab { display: none; padding: 16px; }
+  .tab.on { display: block; }
+  label.f { display: block; margin-bottom: 14px; }
+  label.f > span { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 5px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  textarea { resize: vertical; min-height: 60px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > input, .row > select { flex: 1; min-width: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  @media (max-width: 600px) { .grid2 { grid-template-columns: 1fr; } }
+  .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+  .msg { font-size: 12.5px; }
+  .msg.ok { color: var(--accent); } .msg.err { color: var(--danger); }
+  .tip { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12.5px; color: var(--muted); margin-bottom: 16px; }
+  .tip b { color: var(--text); }
+  .tip ol { margin: 6px 0 0; padding-left: 20px; }
+  .step { border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; margin-bottom: 14px; }
+  .step h3 { margin: 0 0 10px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .step h3 .n { width: 22px; height: 22px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line); display: grid; place-items: center; font-size: 12px; }
+  .step.done h3 .n { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin-bottom: 10px; cursor: pointer; }
+  .check input { margin-top: 3px; accent-color: var(--accent); }
+  .console { height: 230px; overflow-y: auto; font: 12px/1.45 var(--mono); background: #0b0d0e; color: #c9d1d9; border-radius: 8px; padding: 8px 10px; border: 1px solid var(--line); }
+  .console .error { color: #ff7b72; } .console .info { color: #7ee787; } .console .cmd { color: #79c0ff; }
+  .console div { white-space: pre-wrap; word-break: break-word; }
+
+  .providers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+  @media (max-width: 600px) { .providers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .prov { text-align: left; border: 1px solid var(--line); background: var(--panel-2); border-radius: 9px; padding: 9px 11px; cursor: pointer; min-width: 0; }
+  .prov.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .prov .n { font-weight: 600; font-size: 13px; }
+  .prov .t { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .badge { display: inline-block; font-size: 10px; padding: 1px 5px; border-radius: 4px; margin-left: 4px; vertical-align: 1px; font-weight: 700; background: color-mix(in srgb, var(--info) 22%, transparent); color: var(--info); }
+  .badge.free { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+  .keystate { font-size: 12px; margin-top: 5px; display: flex; gap: 8px; align-items: center; }
+  .keystate .ok { color: var(--accent); } .keystate .no { color: var(--warn); }
+
+  .switch { display: flex; align-items: center; gap: 10px; cursor: pointer; margin-bottom: 14px; }
+  .switch input { display: none; }
+  .switch .tr { width: 38px; height: 22px; border-radius: 11px; background: var(--line); position: relative; flex: none; transition: background .2s; }
+  .switch .tr::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .2s; }
+  .switch input:checked + .tr { background: var(--accent); }
+  .switch input:checked + .tr::after { left: 19px; }
+  .switch .lb b { display: block; font-size: 13px; }
+  .switch .lb small { color: var(--muted); }
+
+  .mem-sec { margin-bottom: 20px; }
+  .mem-sec h4 { margin: 0 0 8px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .mem-sec h4 .c { color: var(--muted); font-weight: 400; }
+  .items { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
+  .item { display: flex; gap: 8px; align-items: flex-start; padding: 6px 9px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; font-size: 13px; }
+  .item .body { flex: 1; min-width: 0; word-break: break-word; }
+  .item .sub { color: var(--muted); font-size: 12px; }
+  .item .x { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 15px; line-height: 1; }
+  .item .x:hover { color: var(--danger); }
+  .rate { display: inline-block; width: 60px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; vertical-align: middle; margin-left: 6px; }
+  .rate i { display: block; height: 100%; background: var(--accent); }
+  .empty { color: var(--muted); font-size: 12.5px; font-style: italic; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  details pre { font: 11.5px/1.4 var(--mono); white-space: pre-wrap; margin: 6px 0 0; color: var(--muted); }
+  .statrow { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); padding: 9px 16px; border-radius: 9px; box-shadow: 0 6px 24px rgba(0,0,0,.3); opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100% - 32px); z-index: 10; }
+  .toast.on { opacity: 1; }
+  .toast.err { border-color: var(--danger); color: var(--danger); }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><div class="face"></div>Robin</div>
+  <span class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Stopped</span></span>
+  <span class="pill" id="worldPill"><span class="dot"></span><span id="worldText">World: –</span></span>
+  <span class="pill" id="brainPill">Brain: –</span>
+  <span class="pill" id="ramPill" title="Free memory on this computer">RAM –</span>
+  <span class="spacer"></span>
+  <button class="btn primary" id="startBtn">Start Robin</button>
+  <button class="btn danger" id="stopBtn" hidden>Stop Robin</button>
+</header>
+
+<main>
+  <!-- LEFT: what Robin is doing -->
+  <div class="col">
+    <section class="card">
+      <div class="card-h">Now doing<span class="spacer"></span><span class="muted" id="nowTime" style="font-weight:400;font-size:12px"></span></div>
+      <div class="card-b">
+        <div class="now-text" id="nowText">Robin is not in a world yet.</div>
+        <div class="now-sub" id="nowSub">Create a world in the <b>World</b> tab, or connect to a server in <b>Connection</b>, then press Start.</div>
+        <div class="prog" id="nowProg" hidden><i id="nowBar"></i></div>
+        <div class="why" id="nowWhy" hidden></div>
+        <div class="plan" id="plan"></div>
+      </div>
+    </section>
+
+    <div class="two">
+      <section class="card">
+        <div class="card-h">Map<span class="spacer"></span><span class="muted" id="mapCoords" style="font-weight:400;font-size:12px"></span></div>
+        <div class="card-b">
+          <div class="mapwrap"><canvas id="map" width="490" height="490"></canvas><div class="map-empty" id="mapEmpty">The map appears when Robin is in a world.</div></div>
+          <div class="legend">
+            <span><i style="background:#fff"></i>Robin</span><span><i style="background:#58a6ff"></i>Player</span><span><i style="background:#ff5050"></i>Hostile</span>
+            <span><i style="background:#ffd34d"></i>Animal</span><span><i style="background:#e8d36a;outline:1px solid #000"></i>Ore</span><span><i style="background:#ff8c1a"></i>Target</span>
+          </div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-h">Status</div>
+        <div class="card-b">
+          <div id="offline" class="offline-note">Not in a world.</div>
+          <div id="live" hidden>
+            <div class="stats">
+              <div class="stat"><div class="k">Health</div><div class="v" id="sHealth">–</div><div class="bar"><i id="bHealth" style="background:var(--heart)"></i></div></div>
+              <div class="stat"><div class="k">Food</div><div class="v" id="sFood">–</div><div class="bar"><i id="bFood" style="background:var(--food)"></i></div></div>
+              <div class="stat"><div class="k">Position</div><div class="v" id="sPos">–</div></div>
+              <div class="stat"><div class="k">World</div><div class="v" id="sWorld">–</div></div>
+              <div class="stat"><div class="k">Holding</div><div class="v" id="sHeld">–</div></div>
+              <div class="stat"><div class="k">Mode</div><div class="v" id="sMode">–</div></div>
+              <div class="stat"><div class="k">XP level</div><div class="v" id="sXp">–</div></div>
+              <div class="stat"><div class="k">Players</div><div class="v" id="sPlayers">–</div></div>
+            </div>
+            <div class="chips" id="inv"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-h">Live activity
+        <div class="filters" id="filters">
+          <button data-f="all" class="on">All</button>
+          <button data-f="think">Thinking</button>
+          <button data-f="act">Actions</button>
+          <button data-f="chat">Chat</button>
+          <button data-f="error">Problems</button>
+        </div>
+      </div>
+      <div class="logbox" id="log"></div>
+      <form class="compose" id="compose">
+        <div class="seg" id="modeSeg">
+          <button type="button" data-m="command" class="on" title="Give Robin an instruction. Only Robin sees it.">Order Robin</button>
+          <button type="button" data-m="say" title="Robin types exactly this in game chat.">Say in chat</button>
+        </div>
+        <input type="text" id="composeInput" placeholder="e.g. get 10 wood" autocomplete="off">
+        <button class="btn primary" type="submit">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <!-- RIGHT: settings -->
+  <div class="col">
+    <section class="card">
+      <nav class="tabs" id="tabs">
+        <button data-t="world" class="on">World</button>
+        <button data-t="brain">Brain</button>
+        <button data-t="connection">Connection</button>
+        <button data-t="behavior">Behavior</button>
+        <button data-t="memory">Memory</button>
+        <button data-t="journal">Journal</button>
+      </nav>
+
+      <!-- WORLD -->
+      <div class="tab on" id="tab-world">
+        <div class="step" id="stepInstall">
+          <h3><span class="n">1</span>Create Robin's world</h3>
+          <div class="hint" style="margin:-4px 0 10px">Downloads the official Minecraft server from Mojang (about 60 MB, one time) and runs the world on this computer.</div>
+          <label class="f"><span>Minecraft version</span>
+            <input type="text" id="wVersion" placeholder="26.1">
+            <div class="hint"><b>26.1</b> is the newest version Robin supports. Use the same version in TLauncher.</div>
+          </label>
+          <label class="check"><input type="checkbox" id="wEula"><span>I agree to the <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noopener">Minecraft EULA</a> (required by Mojang to run a server).</span></label>
+          <div class="actions"><button class="btn primary" id="wInstall">Download &amp; create world</button><span class="msg" id="wInstallMsg"></span></div>
+        </div>
+
+        <div class="step" id="stepSettings">
+          <h3><span class="n">2</span>World settings</h3>
+          <div class="grid2">
+            <label class="f"><span>World name</span><input type="text" id="wLevel" list="worldList"><datalist id="worldList"></datalist><div class="hint">A new name creates a new world. Old worlds are kept.</div></label>
+            <label class="f"><span>Seed (optional)</span><input type="text" id="wSeed" placeholder="random"></label>
+            <label class="f"><span>Game mode</span><select id="wMode"><option value="survival">Survival</option><option value="creative">Creative</option><option value="adventure">Adventure</option></select></label>
+            <label class="f"><span>Difficulty</span><select id="wDiff"><option value="peaceful">Peaceful (no monsters)</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+          </div>
+          <label class="f"><span>World RAM: <span id="wRamVal"></span> MB</span><input type="range" id="wRam" min="1024" max="4096" step="256"><div class="hint" id="wRamHint"></div></label>
+          <label class="switch"><input type="checkbox" id="wAutoBot"><span class="tr"></span><span class="lb"><b>Send Robin in when the world is ready</b><small>Robin joins automatically after the world starts.</small></span></label>
+          <div class="actions"><button class="btn" id="wSave">Save settings</button><span class="msg" id="wSaveMsg"></span></div>
+        </div>
+
+        <div class="step" id="stepRun">
+          <h3><span class="n">3</span>Play</h3>
+          <div class="actions" style="margin:0 0 12px">
+            <button class="btn primary" id="wStart">Start world</button>
+            <button class="btn danger" id="wStop" hidden>Stop world</button>
+            <span class="msg" id="wRunMsg"></span>
+          </div>
+          <div class="tip" style="margin-bottom:12px"><b>Join with TLauncher:</b>
+            <ol>
+              <li>Pick version <b id="tlVersion">26.1</b> and press Enter the game (TLauncher downloads it the first time).</li>
+              <li>Multiplayer → <b>Direct Connection</b> → server address <code>localhost</code> → Join.</li>
+              <li>Say hi to Robin in chat: <code>Robin follow me</code>, <code>Robin get 10 wood</code>, <code>Robin status</code>.</li>
+            </ol>
+          </div>
+          <div class="console" id="console"></div>
+          <form class="row" id="consoleForm" style="margin-top:8px">
+            <input type="text" id="consoleInput" placeholder="Server command, e.g. op YourName · time set day · gamerule keepInventory true" autocomplete="off">
+            <button class="btn small" type="submit">Run</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- BRAIN -->
+      <div class="tab" id="tab-brain">
+        <div class="providers" id="providers"></div>
+        <div class="tip" id="provTip"></div>
+        <div id="aiFields">
+          <label class="f" id="keyField"><span>API key</span>
+            <div class="row">
+              <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+              <button class="btn small" type="button" id="showKey">Show</button>
+            </div>
+            <div class="keystate" id="keyState"></div>
+          </label>
+          <label class="f" id="urlField"><span>Server URL</span>
+            <input type="text" id="baseUrl" spellcheck="false">
+            <div class="hint">OpenAI-compatible endpoint (most end in <code>/v1</code>).</div>
+          </label>
+          <label class="f"><span>Model</span>
+            <div class="row">
+              <input type="text" id="model" list="modelList" spellcheck="false" autocomplete="off">
+              <button class="btn small" type="button" id="loadModels">Load models</button>
+            </div>
+            <datalist id="modelList"></datalist>
+            <div class="hint">The model must support tool (function) calling.</div>
+          </label>
+          <label class="f" id="effortField"><span>Thinking effort</span>
+            <select id="effort">
+              <option value="low">Low - fastest and cheapest</option>
+              <option value="medium">Medium - balanced (recommended)</option>
+              <option value="high">High - smartest, slower</option>
+              <option value="default">Model default</option>
+            </select>
+          </label>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="saveBrain">Use this brain</button>
+          <button class="btn" id="testBrain">Test connection</button>
+          <span class="msg" id="brainMsg"></span>
+        </div>
+      </div>
+
+      <!-- CONNECTION -->
+      <div class="tab" id="tab-connection">
+        <div class="tip">Using Robin's own world (World tab)? This fills in automatically. Only change it to join a <b>different</b> server, or a single-player world opened with <b>Open to LAN</b> (use <code>localhost</code> and the port shown in chat).</div>
+        <div class="grid2">
+          <label class="f"><span>Server address</span><input type="text" id="mcHost" placeholder="localhost"></label>
+          <label class="f"><span>Port</span><input type="number" id="mcPort" placeholder="25565"></label>
+          <label class="f"><span>Bot name</span><input type="text" id="mcUser" maxlength="16"></label>
+          <label class="f"><span>Login</span>
+            <select id="mcAuth">
+              <option value="offline">Offline (TLauncher / LAN / cracked)</option>
+              <option value="microsoft">Microsoft account (premium servers)</option>
+            </select>
+          </label>
+        </div>
+        <label class="f"><span>Minecraft version</span><input type="text" id="mcVersion" placeholder="Auto-detect (recommended)"></label>
+        <div class="actions">
+          <button class="btn primary" id="saveMc">Save</button>
+          <button class="btn" id="restartMc">Save &amp; reconnect</button>
+          <span class="msg" id="mcMsg"></span>
+        </div>
+      </div>
+
+      <!-- BEHAVIOR -->
+      <div class="tab" id="tab-behavior">
+        <label class="f"><span>Teammates</span><input type="text" id="teammates" placeholder="YourName, FriendName"><div class="hint">Players Robin takes orders from, comma-separated. Empty = everyone.</div></label>
+        <label class="switch"><input type="checkbox" id="autonomous"><span class="tr"></span><span class="lb"><b>Play on his own</b><small>Off = Robin only acts when someone talks to him.</small></span></label>
+        <div class="grid2">
+          <label class="f"><span>AI: think every (seconds)</span><input type="number" id="idleSeconds" min="1"><div class="hint">Only for online AI brains. Higher = cheaper. The offline brain acts continuously.</div></label>
+          <label class="f"><span>AI: max actions per cycle</span><input type="number" id="maxSteps" min="1" max="30"></label>
+        </div>
+        <label class="switch"><input type="checkbox" id="autoStart"><span class="tr"></span><span class="lb"><b>Connect when the program starts</b><small>Join the server in Connection as soon as you run npm start.</small></span></label>
+        <div class="actions"><button class="btn primary" id="saveBehavior">Save</button><span class="msg" id="behaviorMsg"></span></div>
+      </div>
+
+      <!-- MEMORY -->
+      <div class="tab" id="tab-memory">
+        <div class="tip">Everything Robin learns is saved in <code>data/memory.json</code> (backed up every hour to <code>data/backups/</code>) and remembered after restarts.</div>
+        <div class="statrow" id="memStats"></div>
+        <div class="mem-sec"><h4>Milestones</h4><div class="items" id="milestones"></div></div>
+        <div class="mem-sec">
+          <h4>Goal</h4>
+          <textarea id="goal" rows="2"></textarea>
+          <div class="actions"><button class="btn small" id="saveGoal">Update goal</button></div>
+        </div>
+        <div class="mem-sec">
+          <h4>Lessons learned <span class="c" id="lessonCount"></span></h4>
+          <div class="items" id="lessons"></div>
+          <form class="row" id="addLesson" style="margin-top:8px"><input type="text" id="lessonInput" placeholder="Teach Robin something, e.g. never dig straight down"><button class="btn small" type="submit">Add</button></form>
+        </div>
+        <div class="mem-sec"><h4>Skills (how often each action works)</h4><div class="items" id="skills"></div></div>
+        <div class="mem-sec"><h4>Resources he has found <span class="c" id="resCount"></span></h4><div class="items" id="resources"></div></div>
+        <div class="mem-sec"><h4>Things he can craft</h4><div class="chips" id="crafted" style="max-height:none"></div></div>
+        <div class="mem-sec"><h4>Places <span class="c" id="placeCount"></span></h4><div class="items" id="places"></div></div>
+        <div class="mem-sec"><h4>Routines (AI brains)</h4><div class="items" id="routines"></div></div>
+        <div class="mem-sec"><h4>Deaths</h4><div class="items" id="deaths"></div></div>
+        <div class="mem-sec"><h4>Players</h4><div class="items" id="playersMem"></div></div>
+        <div class="actions"><button class="btn" id="backupMem">Back up now</button><button class="btn danger" id="resetMem">Erase everything he learned</button></div>
+      </div>
+
+      <!-- JOURNAL -->
+      <div class="tab" id="tab-journal">
+        <div class="tip">A record of every thought, action, result and chat message, one file per day in <code>data/journal/</code>.</div>
+        <div class="row" style="margin-bottom:10px">
+          <select id="jDay"></select>
+          <input type="text" id="jSearch" placeholder="Search…">
+          <button class="btn small" id="jRefresh">Refresh</button>
+        </div>
+        <div class="logbox" id="journal" style="height:520px;padding:0 4px"></div>
+      </div>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nice = (s) => String(s || '').replace(/^minecraft:/, '').replace(/_/g, ' ');
+
+const PROVIDER_INFO = {
+  offline: { tag: 'No internet', badge: 'FREE', tip: '<b>Plays with no internet and no API key.</b> A built-in survival planner: wood → tools → stone → iron → armor → bed, learns where resources are, avoids what killed him, and understands chat commands like <code>Robin get 10 wood</code>, <code>follow me</code>, <code>status</code>. It can\'t hold real conversations - pick an AI brain for that.' },
+  mesh: { tag: 'Your laptops', badge: 'FREE', tip: '<b>Uses the AI models on all your laptops.</b> Each task (planning, chat, code, summaries) goes to the best free model that is online; if none answers, the built-in brain takes over so Robin never freezes. Start the registry on this PC and a worker on each laptop (see README). Watch nodes and routing at <a href="http://localhost:8700/dashboard" target="_blank" rel="noopener">localhost:8700/dashboard</a>. Model name is ignored (<code>auto</code>).' },
+  claude: { tag: 'Smartest', tip: '<b>Plays and talks best.</b> Paid per use. Key from <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.' },
+  gemini: { tag: 'Free tier', tip: '<b>Good, with a free tier</b> (daily limits - raise "think every" in Behavior). Key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a>. Use <b>Load models</b> for current names.' },
+  huggingface: { tag: 'Open models', tip: 'Open models via Hugging Face (small free credit). Token from <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener">huggingface.co</a>. Pick a model with tool calling.' },
+  ollama: { tag: 'On this PC', badge: 'FREE', tip: '<b>AI on your own computer, works offline.</b> Install <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a>, then <code>ollama pull qwen2.5:3b</code>. Your PC has little free RAM while Minecraft runs, so only small models fit and they play worse than the built-in brain.' },
+  lmstudio: { tag: 'On this PC', badge: 'FREE', tip: 'AI on your own computer via <a href="https://lmstudio.ai" target="_blank" rel="noopener">LM Studio</a>: load a model with tool support and start its local server.' },
+  custom: { tag: 'Any API', tip: 'Any OpenAI-compatible API (OpenAI, OpenRouter, Groq…).' },
+};
+
+let S = null, selProvider = null, filter = 'all', mode = 'command', logs = [], snap = {}, mapTimer = null;
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+  return json;
+}
+function toast(text, err = false) {
+  const t = $('toast'); t.textContent = text; t.className = 'toast on' + (err ? ' err' : '');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.className = 'toast'), 3500);
+}
+function flash(el, text, ok = true) {
+  el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err');
+  clearTimeout(el._t); el._t = setTimeout(() => (el.textContent = ''), ok ? 4000 : 12000);
+}
+const fmtDur = (s) => s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`;
+
+/* ---------------- tabs / filters / compose ---------------- */
+$('tabs').onclick = (e) => {
+  const t = e.target.dataset.t; if (!t) return;
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + t));
+  if (t === 'memory') loadMemory();
+  if (t === 'journal') loadJournal();
+};
+$('filters').onclick = (e) => {
+  const f = e.target.dataset.f; if (!f) return; filter = f;
+  document.querySelectorAll('#filters button').forEach((b) => b.classList.toggle('on', b.dataset.f === f));
+  renderLog();
+};
+$('modeSeg').onclick = (e) => {
+  const m = e.target.dataset.m; if (!m) return; mode = m;
+  document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+  $('composeInput').placeholder = m === 'command' ? 'e.g. get 10 wood' : 'Message Robin will type in chat';
+};
+$('compose').onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $('composeInput').value.trim(); if (!text) return;
+  try { await api(mode === 'command' ? '/api/command' : '/api/say', { text }); $('composeInput').value = ''; } catch (err) { toast(err.message, true); }
+};
+$('startBtn').onclick = () => api('/api/start', {}).catch((e) => toast(e.message, true));
+$('stopBtn').onclick = () => api('/api/stop', {}).catch((e) => toast(e.message, true));
+
+/* ---------------- WORLD tab ---------------- */
+function renderWorldForm() {
+  const w = S.server;
+  $('wVersion').value = w.version || '26.1';
+  $('tlVersion').textContent = w.version || '26.1';
+  $('wEula').checked = !!w.eulaAccepted;
+  $('wLevel').value = w.levelName; $('wSeed').value = w.seed || '';
+  $('wMode').value = w.gamemode; $('wDiff').value = w.difficulty;
+  $('wRam').value = w.ramMB; $('wRamVal').textContent = w.ramMB;
+  $('wAutoBot').checked = !!w.autoStartBot;
+}
+$('wRam').oninput = () => { $('wRamVal').textContent = $('wRam').value; };
+function renderWorldState(w) {
+  if (!w) return;
+  const installed = !!w.installedVersion;
+  $('stepInstall').classList.toggle('done', installed);
+  $('wInstall').textContent = installed ? `Reinstall (installed: ${w.installedVersion})` : 'Download & create world';
+  $('wInstall').disabled = w.status === 'installing' || ['starting', 'running', 'stopping'].includes(w.status);
+  if (w.busy) $('wInstallMsg').textContent = w.busy, $('wInstallMsg').className = 'msg';
+  const running = ['starting', 'running', 'stopping'].includes(w.status);
+  $('wStart').hidden = running; $('wStop').hidden = !running;
+  $('wStart').disabled = !installed;
+  $('stepRun').classList.toggle('done', w.status === 'running');
+  $('worldList').innerHTML = (w.worlds || []).map((n) => `<option value="${esc(n)}">`).join('');
+  const label = { not_installed: 'not created', installing: 'installing…', stopped: 'stopped', starting: 'starting…', running: 'running', stopping: 'stopping…' }[w.status] || w.status;
+  $('worldPill').className = 'pill ' + w.status;
+  $('worldText').textContent = `World: ${label}`;
+}
+$('wInstall').onclick = async () => {
+  if (!$('wEula').checked) return flash($('wInstallMsg'), 'Tick the EULA box first.', false);
+  try {
+    await api('/api/world/install', { version: $('wVersion').value.trim() || '26.1', eulaAccepted: true });
+    flash($('wInstallMsg'), 'Downloading… watch the console below.');
+  } catch (e) { flash($('wInstallMsg'), e.message, false); }
+};
+$('wEula').onchange = () => api('/api/settings', { server: { eulaAccepted: $('wEula').checked } }).then((r) => (S = r.settings)).catch(() => {});
+async function saveWorld() {
+  S = (await api('/api/settings', { server: { gamemode: $('wMode').value, difficulty: $('wDiff').value, ramMB: Number($('wRam').value), autoStartBot: $('wAutoBot').checked } })).settings;
+  await api('/api/world/use', { levelName: $('wLevel').value.trim() || 'robin_world', seed: $('wSeed').value.trim() });
+  S = (await api('/api/state')).settings;
+}
+$('wSave').onclick = async () => { try { await saveWorld(); flash($('wSaveMsg'), 'Saved. Applies when the world starts.'); } catch (e) { flash($('wSaveMsg'), e.message, false); } };
+$('wStart').onclick = async () => {
+  try {
+    if (snap.world?.status === 'stopped') await saveWorld();
+    await api('/api/world/start', {});
+    flash($('wRunMsg'), 'Starting… the first start generates the world and takes a minute.');
+  } catch (e) { flash($('wRunMsg'), e.message, false); }
+};
+$('wStop').onclick = async () => { $('wStop').disabled = true; try { await api('/api/world/stop', {}); } catch (e) { flash($('wRunMsg'), e.message, false); } finally { $('wStop').disabled = false; } };
+$('consoleForm').onsubmit = async (e) => {
+  e.preventDefault(); const cmd = $('consoleInput').value.trim(); if (!cmd) return;
+  try { await api('/api/world/command', { cmd }); $('consoleInput').value = ''; } catch (err) { toast(err.message, true); }
+};
+function addConsole(e) {
+  const el = $('console');
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  const d = document.createElement('div');
+  d.className = e.type; d.textContent = e.text;
+  el.appendChild(d);
+  while (el.children.length > 400) el.firstChild.remove();
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+
+/* ---------------- BRAIN tab ---------------- */
+function renderProviders() {
+  $('providers').innerHTML = Object.entries(S.providers).map(([id, p]) => {
+    const info = PROVIDER_INFO[id] || {};
+    return `<button type="button" class="prov ${id === selProvider ? 'on' : ''}" data-p="${id}">
+      <div class="n">${esc(p.label.replace(/ \(.*\)/, ''))}${info.badge ? `<span class="badge free">${info.badge}</span>` : ''}</div>
+      <div class="t">${esc(info.tag || '')}${id === S.provider ? ' · in use' : ''}</div></button>`;
+  }).join('');
+}
+$('providers').onclick = (e) => { const b = e.target.closest('.prov'); if (!b) return; selProvider = b.dataset.p; renderBrain(); };
+function renderBrain() {
+  const p = S.providers[selProvider];
+  renderProviders();
+  $('provTip').innerHTML = PROVIDER_INFO[selProvider]?.tip || '';
+  const builtin = p.kind === 'builtin';
+  $('aiFields').hidden = builtin;
+  $('testBrain').hidden = builtin;
+  $('keyField').hidden = p.local;
+  $('apiKey').value = '';
+  const ks = S.keys[selProvider] || { saved: false };
+  $('apiKey').placeholder = ks.saved ? 'Saved - leave empty to keep it' : (p.needsKey ? 'Paste your key' : 'Optional');
+  $('keyState').innerHTML = ks.saved ? `<span class="ok">✓ Key saved (${esc(ks.hint)})</span><button class="btn small" type="button" id="clearKey">Remove</button>` : (p.needsKey ? '<span class="no">No key saved yet</span>' : '');
+  if ($('clearKey')) $('clearKey').onclick = async () => { S = (await api('/api/settings', { clearKeys: [selProvider] })).settings; renderBrain(); toast('Key removed'); };
+  $('urlField').hidden = p.kind !== 'openai';
+  $('baseUrl').value = S.baseUrls[selProvider] || '';
+  $('model').value = S.models[selProvider] || '';
+  $('modelList').innerHTML = '';
+  $('effortField').hidden = selProvider !== 'claude';
+  $('effort').value = S.effort || 'medium';
+}
+function brainPatch() {
+  const p = S.providers[selProvider];
+  const patch = { provider: selProvider };
+  if (p.kind === 'builtin') return patch;
+  patch.models = { [selProvider]: $('model').value.trim() };
+  const key = $('apiKey').value.trim(); if (key) patch.keys = { [selProvider]: key };
+  if (p.kind === 'openai') patch.baseUrls = { [selProvider]: $('baseUrl').value.trim() };
+  if (selProvider === 'claude') patch.effort = $('effort').value;
+  return patch;
+}
+$('showKey').onclick = () => { const i = $('apiKey'); i.type = i.type === 'password' ? 'text' : 'password'; $('showKey').textContent = i.type === 'password' ? 'Show' : 'Hide'; };
+$('saveBrain').onclick = async () => {
+  try { S = (await api('/api/settings', brainPatch())).settings; renderBrain(); flash($('brainMsg'), `Robin now uses: ${S.providers[S.provider].label}`); }
+  catch (e) { flash($('brainMsg'), e.message, false); }
+};
+$('testBrain').onclick = async () => {
+  const btn = $('testBrain'); btn.disabled = true; btn.textContent = 'Testing…';
+  try {
+    const patch = brainPatch(); patch.provider = S.provider;
+    S = (await api('/api/settings', patch)).settings; renderBrain();
+    const r = await api('/api/llm/test', { provider: selProvider });
+    flash($('brainMsg'), `Works! Replied "${r.reply}" in ${(r.ms / 1000).toFixed(1)}s.${selProvider !== S.provider ? ' Press "Use this brain".' : ''}`);
+  } catch (e) { flash($('brainMsg'), e.message, false); }
+  finally { btn.disabled = false; btn.textContent = 'Test connection'; }
+};
+$('loadModels').onclick = async () => {
+  const btn = $('loadModels'); btn.disabled = true; btn.textContent = 'Loading…';
+  try {
+    const patch = brainPatch(); patch.provider = S.provider; delete patch.models;
+    S = (await api('/api/settings', patch)).settings;
+    const { models } = await api('/api/llm/models', { provider: selProvider });
+    $('modelList').innerHTML = models.map((m) => `<option value="${esc(m)}">`).join('');
+    flash($('brainMsg'), `${models.length} models found - click the Model box to pick one.`); $('model').focus();
+  } catch (e) { flash($('brainMsg'), e.message, false); }
+  finally { btn.disabled = false; btn.textContent = 'Load models'; }
+};
+
+/* ---------------- CONNECTION / BEHAVIOR ---------------- */
+function renderMc() { $('mcHost').value = S.mc.host; $('mcPort').value = S.mc.port; $('mcUser').value = S.mc.username; $('mcAuth').value = S.mc.auth; $('mcVersion').value = S.mc.version || ''; }
+async function saveMc() { S = (await api('/api/settings', { mc: { host: $('mcHost').value.trim() || 'localhost', port: Number($('mcPort').value) || 25565, username: $('mcUser').value.trim() || 'Robin', auth: $('mcAuth').value, version: $('mcVersion').value.trim() } })).settings; }
+$('saveMc').onclick = async () => { try { await saveMc(); flash($('mcMsg'), 'Saved. Applies on the next connect.'); } catch (e) { flash($('mcMsg'), e.message, false); } };
+$('restartMc').onclick = async () => { try { await saveMc(); await api('/api/stop', {}); await api('/api/start', {}); flash($('mcMsg'), 'Reconnecting…'); } catch (e) { flash($('mcMsg'), e.message, false); } };
+function renderBehavior() {
+  const b = S.behavior;
+  $('teammates').value = (b.teammates || []).join(', '); $('autonomous').checked = !!b.autonomous; $('autoStart').checked = !!b.autoStart;
+  $('idleSeconds').value = b.idleSeconds; $('maxSteps').value = b.maxSteps;
+}
+$('saveBehavior').onclick = async () => {
+  try {
+    S = (await api('/api/settings', { behavior: { teammates: $('teammates').value, autonomous: $('autonomous').checked, autoStart: $('autoStart').checked, idleSeconds: Number($('idleSeconds').value), maxSteps: Number($('maxSteps').value) } })).settings;
+    renderBehavior(); flash($('behaviorMsg'), 'Saved - applies immediately.');
+  } catch (e) { flash($('behaviorMsg'), e.message, false); }
+};
+
+/* ---------------- MEMORY ---------------- */
+const item = (body, sub, del) => `<div class="item"><div class="body">${body}${sub ? `<div class="sub">${sub}</div>` : ''}</div>${del ? `<button class="x" title="Delete" data-del='${esc(JSON.stringify(del))}'>×</button>` : ''}</div>`;
+const empty = (t) => `<div class="empty">${t}</div>`;
+function renderMemory(m) {
+  const st = m.stats || {}, k = m.knowledge || {};
+  $('memStats').innerHTML = [['Play time', fmtDur((st.playMinutes || 0) * 60)], ['Decisions', st.episodes], ['Actions', st.actions], ['Failures', st.failures], ['Deaths', st.deaths]]
+    .map(([a, v]) => `<span class="chip">${a}: <b>${v ?? 0}</b></span>`).join('');
+  const ms = Object.entries(k.milestones || {}).sort((a, b) => a[1].at.localeCompare(b[1].at));
+  $('milestones').innerHTML = ms.length ? ms.map(([, v]) => item(`✓ <b>${esc(v.label)}</b>`, `${new Date(v.at).toLocaleString()} · after ${v.afterMinutes} min of play`)).join('') : empty('None yet.');
+  if (document.activeElement !== $('goal')) $('goal').value = m.goal || '';
+  $('lessonCount').textContent = `(${m.lessons.length})`;
+  $('lessons').innerHTML = m.lessons.length ? m.lessons.map((l, i) => item(esc(l.text), new Date(l.at).toLocaleString(), { kind: 'lesson', key: i })).slice().reverse().join('') : empty('Nothing yet - he learns from failures and deaths.');
+  const skills = Object.entries(k.actionStats || {}).sort((a, b) => (b[1].ok + b[1].fail) - (a[1].ok + a[1].fail));
+  $('skills').innerHTML = skills.length ? skills.map(([n, s]) => {
+    const pct = Math.round(s.ok / Math.max(1, s.ok + s.fail) * 100);
+    return item(`<b>${esc(nice(n))}</b> ${pct}%<span class="rate"><i style="width:${pct}%"></i></span>`, `${s.ok} worked · ${s.fail} failed${s.lastError ? ' · last problem: ' + esc(s.lastError) : ''}`);
+  }).join('') : empty('No actions yet.');
+  const res = Object.entries(k.resources || {}).filter(([, v]) => v.length);
+  $('resCount').textContent = `(${res.length} kinds)`;
+  $('resources').innerHTML = res.length ? res.map(([n, spots]) => item(`<b>${esc(nice(n))}</b> · ${spots.length} spot${spots.length > 1 ? 's' : ''}`, spots.slice(-3).map((p) => `${p.x} ${p.y} ${p.z}`).join(' · '), { kind: 'resource', key: n })).join('') : empty('Nothing found yet.');
+  const crafted = Object.entries(k.crafted || {});
+  $('crafted').innerHTML = crafted.length ? crafted.map(([n, c]) => `<span class="chip">${esc(nice(n))} <b>×${c}</b></span>`).join('') : empty('Nothing crafted yet.');
+  const places = Object.entries(m.locations);
+  $('placeCount').textContent = `(${places.length})`;
+  $('places').innerHTML = places.length ? places.map(([n, l]) => item(`<b>${esc(n)}</b> <code>${l.x} ${l.y} ${l.z}</code>`, esc(l.note || ''), { kind: 'location', key: n })).join('') : empty('No saved places.');
+  const routines = Object.entries(m.routines);
+  $('routines').innerHTML = routines.length ? routines.map(([n, r]) => item(`<b>${esc(n)}</b> - ${esc(r.description)}<details><summary>${r.steps.length} steps · ${r.successes}/${r.runs} successful runs</summary><pre>${esc(r.steps.map((s, i) => `${i + 1}. ${s.tool} ${JSON.stringify(s.input)}`).join('\n'))}</pre></details>`, '', { kind: 'routine', key: n })).join('') : empty('AI brains save routines when multi-step jobs work.');
+  const deaths = (k.deaths || []).slice().reverse();
+  $('deaths').innerHTML = deaths.length ? deaths.map((d) => item(esc(d.cause), `${new Date(d.at).toLocaleString()} at ${d.x} ${d.y} ${d.z}${d.night ? ' · at night' : ''}`)).join('') : empty('Never died. 🎉');
+  const players = Object.entries(m.players);
+  $('playersMem').innerHTML = players.length ? players.map(([n, notes]) => item(`<b>${esc(n)}</b>`, esc(notes.join(' · ')), { kind: 'player', key: n })).join('') : empty('Nothing noted yet.');
+}
+async function loadMemory() { try { renderMemory(await api('/api/memory')); } catch (e) { toast(e.message, true); } }
+$('tab-memory').addEventListener('click', async (e) => {
+  const d = e.target.dataset.del; if (!d) return;
+  try { renderMemory(await api('/api/memory/delete', JSON.parse(d))); } catch (err) { toast(err.message, true); }
+});
+$('saveGoal').onclick = async () => { try { renderMemory(await api('/api/memory/goal', { goal: $('goal').value })); toast('Goal updated'); } catch (e) { toast(e.message, true); } };
+$('addLesson').onsubmit = async (e) => {
+  e.preventDefault(); const text = $('lessonInput').value.trim(); if (!text) return;
+  try { renderMemory(await api('/api/memory/lesson', { text })); $('lessonInput').value = ''; } catch (err) { toast(err.message, true); }
+};
+$('backupMem').onclick = async () => { try { await api('/api/memory/backup', {}); toast('Backup saved in data/backups/'); } catch (e) { toast(e.message, true); } };
+$('resetMem').onclick = async () => {
+  if (!confirm('Erase everything Robin learned? (A backup is made first.)')) return;
+  try { renderMemory(await api('/api/memory/reset', {})); toast('Memory erased - backup kept in data/backups/'); } catch (e) { toast(e.message, true); }
+};
+
+/* ---------------- JOURNAL ---------------- */
+let journal = [];
+async function loadJournal(day) {
+  try {
+    const r = await api('/api/journal', { day: day || $('jDay').value || undefined });
+    $('jDay').innerHTML = r.days.map((d) => `<option ${d === r.day ? 'selected' : ''}>${d}</option>`).join('') || '<option>no entries yet</option>';
+    journal = r.entries; renderJournal();
+  } catch (e) { toast(e.message, true); }
+}
+function renderJournal() {
+  const q = $('jSearch').value.trim().toLowerCase();
+  const rows = journal.filter((e) => !q || e.text.toLowerCase().includes(q)).slice().reverse();
+  $('journal').innerHTML = rows.length ? rows.map((e) => lineHtml({ t: e.t, type: e.type, text: e.text })).join('') : empty('Nothing here.');
+}
+$('jDay').onchange = () => loadJournal($('jDay').value);
+$('jSearch').oninput = renderJournal;
+$('jRefresh').onclick = () => loadJournal();
+
+/* ---------------- live status ---------------- */
+const STATUS_TEXT = { stopped: 'Robin: offline', connecting: 'Robin: connecting…', online: 'Robin: in game', reconnecting: 'Robin: reconnecting…' };
+function renderSnapshot(s) {
+  snap = s;
+  $('statusPill').className = 'pill ' + s.status;
+  $('statusText').textContent = STATUS_TEXT[s.status] || s.status;
+  $('brainPill').textContent = 'Brain: ' + s.brain;
+  $('ramPill').textContent = `RAM free ${(s.freeRamMB / 1024).toFixed(1)} GB`;
+  $('ramPill').classList.toggle('lowram', s.freeRamMB < 800);
+  if (s.world) renderWorldState(s.world);
+  if (S) {
+    const free = s.freeRamMB;
+    $('wRamHint').textContent = `This computer has ${(s.totalRamMB / 1024).toFixed(1)} GB RAM, ${(free / 1024).toFixed(1)} GB free right now. Minecraft itself also needs 2-3 GB, so 1536 MB is a safe choice.`;
+  }
+  const running = s.status !== 'stopped';
+  $('startBtn').hidden = running; $('stopBtn').hidden = !running;
+  const online = s.status === 'online' && s.position;
+  $('live').hidden = !online; $('offline').hidden = !!online;
+
+  // Plan checklist
+  const plan = s.plan || [];
+  const firstOpen = plan.findIndex((p) => !p.done);
+  $('plan').innerHTML = plan.map((p, i) => `<span class="${p.done ? 'done' : i === firstOpen ? 'next' : ''}">${p.done ? '✓ ' : ''}${esc(p.label)}</span>`).join('');
+
+  if (!online) {
+    $('nowText').textContent = s.status === 'stopped' ? 'Robin is not in a world.' : 'Connecting to the world…';
+    $('nowSub').innerHTML = s.status === 'stopped' ? 'Start the world in the <b>World</b> tab (Robin joins automatically), or press <b>Start Robin</b>.' : '';
+    $('nowProg').hidden = true; $('nowWhy').hidden = true; $('nowTime').textContent = '';
+    stopMap(); return;
+  }
+  startMap();
+
+  // Now doing
+  const a = s.activity;
+  $('nowText').textContent = a ? a.text : s.following ? `Following ${s.following}` : s.task ? `Planning: ${s.task}` : 'Idle - deciding what to do';
+  const subs = [];
+  if (a?.detail) subs.push(a.detail);
+  if (s.target) subs.push(`${s.target.distance} blocks to target (${s.target.x}, ${s.target.z})`);
+  if (s.task && a && s.provider === 'offline') subs.push(`Task: ${s.task}`);
+  $('nowSub').textContent = subs.join(' · ');
+  $('nowTime').textContent = a ? `for ${fmtDur(a.seconds)}` : `played ${fmtDur((s.playMinutes || 0) * 60)}`;
+  const prog = $('nowProg');
+  if (a && typeof a.progress === 'number') { prog.hidden = false; prog.classList.remove('indet'); $('nowBar').style.width = (a.progress * 100) + '%'; }
+  else if (a) { prog.hidden = false; prog.classList.add('indet'); }
+  else prog.hidden = true;
+  $('nowWhy').hidden = !s.thought;
+  if (s.thought) $('nowWhy').innerHTML = `<b>Why:</b> ${esc(s.thought)}`;
+
+  $('sHealth').textContent = `${s.health} / 20`; $('bHealth').style.width = (s.health / 20 * 100) + '%';
+  $('sFood').textContent = `${s.food} / 20`; $('bFood').style.width = (s.food / 20 * 100) + '%';
+  $('sPos').textContent = `${s.position.x}, ${s.position.y}, ${s.position.z}`;
+  $('mapCoords').textContent = `${s.position.x}, ${s.position.y}, ${s.position.z}`;
+  $('sWorld').textContent = `${nice(s.dimension).replace('the ', '')} · ${s.isDay ? 'day' : 'night'}`;
+  $('sHeld').textContent = s.held ? nice(s.held) : 'nothing';
+  $('sMode').textContent = s.following ? `following ${s.following}` : (S?.behavior.autonomous ? 'playing on his own' : 'waiting for orders');
+  $('sXp').textContent = s.xp;
+  $('sPlayers').textContent = s.players.length ? s.players.join(', ') : 'only Robin';
+  const inv = Object.entries(s.inventory).sort((x, y) => y[1] - x[1]);
+  $('inv').innerHTML = inv.length ? inv.map(([n, c]) => `<span class="chip">${esc(nice(n))} <b>×${c}</b></span>`).join('') : '<span class="empty">Inventory empty</span>';
+}
+
+/* ---------------- map ---------------- */
+const MAP_COLORS = { w: '#3b6fd4', l: '#ff6a1a', o: '#e8d36a', c: '#d9772b', t: '#6b4a2b', f: '#2e7a31', S: '#eef3f6', s: '#dccf8e', g: '#5aa845', d: '#8a6240', p: '#b58a52', r: '#7d7d7d', x: '#8f8a7a', '?': '#141618' };
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v * f)));
+  return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
+}
+function startMap() { if (!mapTimer) { mapTimer = setInterval(loadMap, 2000); loadMap(); } }
+function stopMap() { clearInterval(mapTimer); mapTimer = null; $('mapEmpty').hidden = false; }
+async function loadMap() {
+  if (document.hidden) return;
+  try { const m = await api('/api/map'); if (m.offline) return; $('mapEmpty').hidden = true; drawMap(m); } catch {}
+}
+function drawMap(m) {
+  const cv = $('map'), ctx = cv.getContext('2d');
+  const n = m.r * 2 + 1, px = cv.width / n;
+  for (let i = 0; i < n * n; i++) {
+    const code = m.cells[i], h = m.heights[i];
+    ctx.fillStyle = shade(MAP_COLORS[code] || MAP_COLORS.x, code === '?' ? 1 : Math.max(0.55, Math.min(1.35, 1 + h * 0.04)));
+    ctx.fillRect((i % n) * px, Math.floor(i / n) * px, px + 0.5, px + 0.5);
+    if (code === 'o') { ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect((i % n) * px + 1, Math.floor(i / n) * px + 1, px - 2, px - 2); }
+  }
+  const at = (dx, dz) => [(dx + m.r + 0.5) * px, (dz + m.r + 0.5) * px];
+  ctx.font = '11px system-ui'; ctx.textAlign = 'center';
+  if (m.target) {
+    const [tx, ty] = at(m.target.dx, m.target.dz);
+    ctx.strokeStyle = '#ff8c1a'; ctx.setLineDash([5, 4]); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(...at(0, 0)); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#ff8c1a'; ctx.beginPath(); ctx.arc(tx, ty, 5, 0, 7); ctx.fill();
+  }
+  for (const p of m.places) {
+    const [x, y] = at(p.dx, p.dz);
+    ctx.fillStyle = '#fff'; ctx.fillRect(x - 3, y - 3, 6, 6);
+    ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillText(p.name, x + 1, y - 6); ctx.fillStyle = '#fff'; ctx.fillText(p.name, x, y - 7);
+  }
+  for (const e of m.entities) {
+    if (e.kind === 'item') continue;
+    const [x, y] = at(e.dx, e.dz);
+    ctx.fillStyle = e.kind === 'player' ? '#58a6ff' : e.kind === 'hostile' ? '#ff5050' : '#ffd34d';
+    ctx.beginPath(); ctx.arc(x, y, e.kind === 'player' ? 5 : 3.5, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
+    if (e.kind !== 'creature') { ctx.fillStyle = '#000'; ctx.fillText(e.name, x + 1, y - 8); ctx.fillStyle = '#fff'; ctx.fillText(e.name, x, y - 9); }
+  }
+  // Robin: arrow pointing where he looks (yaw 0 = north / -z).
+  const [cx, cy] = at(0, 0), dx = -Math.sin(m.yaw), dz = -Math.cos(m.yaw), s = 9;
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(cx + dx * s, cy + dz * s);
+  ctx.lineTo(cx - dx * s * 0.6 - dz * s * 0.6, cy - dz * s * 0.6 + dx * s * 0.6);
+  ctx.lineTo(cx - dx * s * 0.6 + dz * s * 0.6, cy - dz * s * 0.6 - dx * s * 0.6);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+}
+
+/* ---------------- activity log ---------------- */
+const TYPE_LABEL = { think: 'think', act: 'action', result: 'done', fail: 'failed', chat: 'chat', error: 'problem', info: 'info', learn: 'learned', event: 'event' };
+const matches = (e) => filter === 'all' || (filter === 'act' ? ['act', 'result', 'fail'].includes(e.type) : filter === 'error' ? ['error', 'fail'].includes(e.type) : filter === 'think' ? ['think', 'learn'].includes(e.type) : e.type === filter);
+const lineHtml = (e) => `<div class="ln"><span class="tm">${new Date(e.t).toLocaleTimeString([], { hour12: false })}</span><span class="ty ty-${esc(e.type)}">${esc(TYPE_LABEL[e.type] || e.type)}</span><span class="tx">${esc(e.text)}</span></div>`;
+function renderLog() { const el = $('log'); el.innerHTML = logs.filter(matches).slice(-300).map(lineHtml).join(''); el.scrollTop = el.scrollHeight; }
+function addLog(e) {
+  logs.push(e); if (logs.length > 600) logs.shift();
+  if (!matches(e)) return;
+  const el = $('log'), atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  el.insertAdjacentHTML('beforeend', lineHtml(e));
+  while (el.children.length > 300) el.firstChild.remove();
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+
+/* ---------------- boot ---------------- */
+function connectEvents() {
+  const es = new EventSource('/api/events');
+  es.addEventListener('history', (m) => { logs = JSON.parse(m.data); renderLog(); });
+  es.addEventListener('log', (m) => addLog(JSON.parse(m.data)));
+  es.addEventListener('console', (m) => addConsole(JSON.parse(m.data)));
+  es.addEventListener('snapshot', (m) => renderSnapshot(JSON.parse(m.data)));
+  es.onerror = () => { $('statusText').textContent = 'Panel disconnected - is npm start running?'; $('statusPill').className = 'pill'; };
+}
+(async () => {
+  try {
+    const st = await api('/api/state');
+    S = st.settings; selProvider = S.provider;
+    renderWorldForm(); renderBrain(); renderMc(); renderBehavior(); renderSnapshot(st.snapshot);
+    const w = await api('/api/world/state', {});
+    w.console.forEach(addConsole);
+  } catch (e) { toast('Cannot reach Robin: ' + e.message, true); }
+  connectEvents();
+})();
+</script>
+</body>
+</html>

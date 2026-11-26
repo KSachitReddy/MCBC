@@ -1,0 +1,12 @@
+node_modules/
+.env
+settings.json
+data/
+server/
+memory.json
+.venv/
+runtime/
+__pycache__/
+config/mesh.secret
+logs/
+bench/capabilities.*

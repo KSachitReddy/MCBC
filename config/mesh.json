@@ -1,0 +1,56 @@
+{
+  "_comment": "Robin mesh config. Copy this same file to every laptop. The secret is NOT here: it lives in config/mesh.secret (or the MESH_SECRET env var).",
+
+  "registry": {
+    "url": "auto",
+    "_url": "Where workers send heartbeats. 'auto' = find it by mDNS on the LAN, else localhost. Across locations use the bot laptop's Tailscale name or IP, e.g. http://robin-bot:8700 or http://100.101.102.103:8700",
+    "bind": "0.0.0.0",
+    "port": 8700,
+    "heartbeatSeconds": 5,
+    "dropAfterSeconds": 20
+  },
+
+  "worker": {
+    "name": "",
+    "_name": "Empty = this computer's hostname.",
+    "bind": "0.0.0.0",
+    "port": 8701,
+    "advertiseAddress": "",
+    "_advertiseAddress": "Empty = Tailscale IP if Tailscale is up, else the address the registry sees.",
+    "ollamaUrl": "http://127.0.0.1:11434",
+    "maxConcurrent": 1,
+    "maxQueue": 3,
+    "requestTimeoutSeconds": 180,
+    "keepAlive": "30m"
+  },
+
+  "mdns": true,
+
+  "router": {
+    "maxAttempts": 3,
+    "nodesCacheMs": 3000,
+    "logFile": "logs/routing.jsonl",
+    "fallback": { "ollamaUrl": "http://127.0.0.1:11434", "model": "llama3.2:3b" }
+  },
+
+  "tasks": {
+    "PLAN":      { "tag": "planning",   "budgetMs": 25000, "maxTokens": 160, "json": true,  "minTier": 2, "prefer": ["qwen2.5:7b", "qwen2.5:14b", "llama3.1:8b", "qwen3", "gemma3"] },
+    "CODE":      { "tag": "code",       "budgetMs": 120000, "maxTokens": 700, "json": false, "minTier": 2, "prefer": ["qwen2.5-coder", "deepseek-coder", "codellama", "qwen2.5:7b"] },
+    "CHAT":      { "tag": "chat",       "budgetMs": 10000, "maxTokens": 60,  "json": false, "minTier": 1, "prefer": ["llama3.2:3b", "gemma3:4b", "qwen2.5:3b", "qwen2.5:7b"] },
+    "SUMMARIZE": { "tag": "chat",       "budgetMs": 60000, "maxTokens": 120, "json": false, "minTier": 1, "prefer": ["qwen2.5:7b", "llama3.1:8b", "llama3.2:3b"] },
+    "VISION":    { "tag": "vision",     "budgetMs": 60000, "maxTokens": 150, "json": false, "minTier": 1, "prefer": ["qwen2.5vl", "gemma3", "llava"] },
+    "EMBED":     { "tag": "embeddings", "budgetMs": 5000,  "maxTokens": 0,   "json": false, "minTier": 1, "prefer": ["nomic-embed-text", "mxbai-embed-large", "all-minilm"] }
+  },
+
+  "skills": {
+    "dir": "skills",
+    "testTimeoutMs": 5000,
+    "runTimeoutMs": 180000,
+    "maxActionsPerRun": 25
+  },
+
+  "bot": {
+    "allowedHosts": ["localhost", "127.0.0.1", "::1"],
+    "_allowedHosts": "Robin only joins these hosts, plus private LAN and Tailscale (100.64.0.0/10) addresses. Public servers are refused. Add your own server's hostname here only if you own it."
+  }
+}
